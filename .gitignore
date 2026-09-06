@@ -1,0 +1,18 @@
+node_modules/
+.next/
+.next-build/
+.cache/
+out/
+build/
+.env
+.env.local
+.env*.local
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+npm-debug.log*
+
+# Ratings and history are runtime state, written by lib/store.ts.
+data/
+
+.vercel

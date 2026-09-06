@@ -1,0 +1,1839 @@
+@import 'tailwindcss';
+
+/* ==========================================================================
+   SofiaFM — romantic terminal design system
+   --------------------------------------------------------------------------
+   The look is built from four layers stacked on a near-black ground:
+     1. text        real monospace glyphs, including box-drawing and blocks
+     2. glow        a tight text-shadow that mimics phosphor bloom
+     3. scanlines   a 2px repeating gradient
+     4. noise       a static SVG turbulence tile at very low opacity
+   Every one of them is switchable from Settings and every one of them is
+   disabled automatically under prefers-reduced-motion / forced-colors.
+   ========================================================================== */
+
+/* ─────────────────────────────  themes  ───────────────────────────────── */
+
+/*
+  Reactive channels. A rAF loop writes these from the live audio analyser, and
+  everything decorative reads them, so the whole interface breathes with the
+  song instead of animating on a fixed timer.
+    --level  0..1  smoothed loudness
+    --beat   0..1  decaying impulse on each transient
+*/
+:root {
+  --level: 0;
+  --beat: 0;
+}
+
+:root,
+[data-theme='rose'] {
+  --bg: #0b0509;
+  --bg-raise: #150810;
+  --bg-sunk: #070308;
+  --fg: #ffdcea;
+  --primary: #ff5f9e;
+  --accent: #ffa8cd;
+  --dim: #cf6a92;
+  --rule: #8f3a61;
+  --dimmer: #401829;
+  --warn: #ffc46b;
+  --error: #ff6b6b;
+  --info: #c09bff;
+  --select-bg: #2c1020;
+  --glow-strength: 0.65;
+}
+
+[data-theme='phosphor'] {
+  --bg: #050706;
+  --bg-raise: #070c09;
+  --bg-sunk: #030504;
+  --fg: #cdf5da;
+  --primary: #35ff8b;
+  --accent: #7cffc4;
+  --dim: #56a578;
+  --rule: #2f6a49;
+  --dimmer: #17362a;
+  --warn: #ffcb5c;
+  --error: #ff6b6b;
+  --info: #6fd0ff;
+  --select-bg: #0e2a1c;
+  --glow-strength: 0.55;
+}
+
+[data-theme='amber'] {
+  --bg: #080502;
+  --bg-raise: #0d0904;
+  --bg-sunk: #050301;
+  --fg: #ffe6bd;
+  --primary: #ffb531;
+  --accent: #ffd489;
+  --dim: #c08b3d;
+  --rule: #7a5620;
+  --dimmer: #3a280f;
+  --warn: #ffe08a;
+  --error: #ff7a52;
+  --info: #ffcf8a;
+  --select-bg: #2a1c07;
+  --glow-strength: 0.6;
+}
+
+[data-theme='ice'] {
+  --bg: #04070c;
+  --bg-raise: #070c14;
+  --bg-sunk: #020509;
+  --fg: #d3eaff;
+  --primary: #4dd2ff;
+  --accent: #a8e8ff;
+  --dim: #5fa8cc;
+  --rule: #2c6483;
+  --dimmer: #14303f;
+  --warn: #ffd166;
+  --error: #ff6b8a;
+  --info: #9ad9ff;
+  --select-bg: #082333;
+  --glow-strength: 0.5;
+}
+
+/* High-contrast light theme. Not decorative — it is the accessibility
+   escape hatch for anyone who cannot read light-on-black comfortably. */
+[data-theme='paper'] {
+  --bg: #f3f0e7;
+  --bg-raise: #ebe7db;
+  --bg-sunk: #ffffff;
+  --fg: #14120c;
+  --primary: #0c5134;
+  --accent: #0a3f28;
+  --dim: #4a5347;
+  --rule: #8b917f;
+  --dimmer: #c9cdbc;
+  --warn: #7a4e00;
+  --error: #961313;
+  --info: #0b4a6b;
+  --select-bg: #d8e6d5;
+  --glow-strength: 0;
+}
+
+/* ────────────────────────────  base layer  ────────────────────────────── */
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    /* The CRT layers are decorative and sit outside the flow; without this
+       they widen the scrollable area on narrow viewports. */
+    overflow-x: hidden;
+    scrollbar-color: var(--rule) transparent;
+    /* Stop the whole page rubber-banding past its ends on iOS, which otherwise
+       exposes the browser chrome behind a fixed-background layout. */
+    overscroll-behavior-y: none;
+  }
+
+  /*
+    Every interactive control, on touch.
+
+    `touch-action: manipulation` removes the 300ms click delay and the
+    double-tap-to-zoom gesture that a media player does not want. The tap
+    highlight is a translucent grey box iOS and Android paint over anything
+    tappable, which looks like a rendering fault on a terminal UI, so the focus
+    ring does that job instead.
+  */
+  button,
+  a,
+  input,
+  select,
+  summary,
+  [role='button'] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--bg);
+    color: var(--fg);
+    font-family:
+      'JetBrains Mono', ui-monospace, 'SF Mono', 'Cascadia Mono', 'Segoe UI Mono',
+      'DejaVu Sans Mono', 'Roboto Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+    font-size: 14px;
+    line-height: 1.5;
+    font-variant-ligatures: none;
+    letter-spacing: 0.01em;
+    text-rendering: optimizeSpeed;
+    overflow-x: hidden;
+    /* Respect the notch and the home indicator. */
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+    padding-block-end: env(safe-area-inset-bottom);
+  }
+
+  @media (min-width: 640px) {
+    body {
+      font-size: 14.5px;
+    }
+  }
+
+  /* Focus is load-bearing in a keyboard-first UI, so make it unmissable. */
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--primary);
+    color: var(--bg);
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--dimmer);
+    border: 2px solid var(--bg);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--rule);
+  }
+
+  button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  input {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: none;
+  }
+
+  a {
+    color: var(--primary);
+    text-underline-offset: 3px;
+  }
+}
+
+/* ─────────────────────────  CRT / atmosphere  ─────────────────────────── */
+
+/*
+  The paper theme is the accessibility escape hatch, so the atmosphere layers
+  are switched off wholesale for it. They paint above the content (including
+  modals), and a multiply-blended scanline plus a dark vignette over a light
+  ground wrecks exactly the contrast this theme exists to provide.
+*/
+[data-theme='paper'] .crt-scanlines::before,
+[data-theme='paper'] .crt-vignette::after,
+[data-theme='paper'] .crt-noise,
+[data-theme='paper'] .love-glow,
+[data-theme='paper'] .crt-scanlines::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgb(0 0 0 / 0%) 0px,
+    rgb(0 0 0 / 0%) 1px,
+    rgb(0 0 0 / 22%) 2px,
+    rgb(0 0 0 / 22%) 3px
+  );
+  mix-blend-mode: multiply;
+}
+
+/* Vignette + a very slow bloom sweep, sized so it never distracts. */
+.crt-vignette::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 59;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 120% 100% at 50% 50%,
+      transparent 55%,
+      rgb(0 0 0 / 45%) 100%
+    );
+}
+
+.crt-noise {
+  position: fixed;
+  inset: 0;
+  z-index: 58;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* Drifting the BACKGROUND rather than the element keeps the layer exactly
+     viewport-sized, so it can never contribute to horizontal scroll. */
+  animation: noise-drift 900ms steps(4) infinite;
+}
+
+.crt-flicker {
+  animation: crt-flicker 5.5s infinite;
+}
+
+/* ──────────────────────  music-reactive decoration  ───────────────────── */
+
+/*
+  Everything below reads --level / --beat. None of it is on a timer, so when the
+  music stops the interface settles rather than carrying on twitching.
+*/
+
+/* Frames brighten on transients. */
+.frame--live {
+  border-color: color-mix(
+    in srgb,
+    var(--primary) calc(22% + var(--beat) * 60%),
+    var(--rule)
+  );
+  box-shadow: 0 0 calc(var(--beat) * 22px)
+    color-mix(in srgb, var(--primary) calc(var(--beat) * 26%), transparent);
+  transition: border-color 90ms linear;
+}
+
+.frame--live .frame-rule {
+  color: color-mix(in srgb, var(--primary) calc(18% + var(--beat) * 55%), var(--rule));
+}
+
+/* Text that swells with the beat. */
+.beat-glow {
+  text-shadow:
+    0 0 calc(1px + var(--beat) * 4px) currentColor,
+    0 0 calc(6px + var(--beat) * 20px)
+      color-mix(in srgb, currentColor calc(35% + var(--beat) * 45%), transparent);
+}
+
+.beat-scale {
+  display: inline-block;
+  transform: scale(calc(1 + var(--beat) * 0.16));
+  transform-origin: center;
+  will-change: transform;
+}
+
+/* The big heart next to the player, beating in time. */
+.heart-pulse {
+  color: var(--primary);
+  transform: scale(calc(0.94 + var(--level) * 0.1 + var(--beat) * 0.14));
+  filter: drop-shadow(
+    0 0 calc(3px + var(--beat) * 16px)
+      color-mix(in srgb, var(--primary) 65%, transparent)
+  );
+  transition: filter 120ms linear;
+  will-change: transform;
+}
+
+/* A wash of colour behind everything that swells on loud passages. */
+.love-glow {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 90% 60% at 50% 108%,
+    color-mix(in srgb, var(--primary) calc(6% + var(--level) * 16%), transparent),
+    transparent 72%
+  );
+}
+
+/* ─────────────────────  reactions other people send  ──────────────────── */
+
+.reaction-layer {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 3.2rem;
+  z-index: 45;
+  pointer-events: none;
+  block-size: 60vh;
+}
+
+.reaction {
+  position: absolute;
+  bottom: 0;
+  font-size: 1.4rem;
+  color: var(--primary);
+  animation: reaction-rise 3.4s ease-out forwards;
+  will-change: transform, opacity;
+}
+
+.reaction__who {
+  font-size: 0.55rem;
+  letter-spacing: 0.14em;
+  color: var(--dim);
+  display: block;
+  text-align: center;
+}
+
+@keyframes reaction-rise {
+  0% {
+    transform: translateY(0) scale(0.6);
+    opacity: 0;
+  }
+  14% {
+    transform: translateY(-8vh) scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-46vh) scale(0.85);
+    opacity: 0;
+  }
+}
+
+/* ───────────────────────────  the tune-in gate  ───────────────────────── */
+
+.tune-in {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(1px);
+}
+
+@keyframes heart-throb {
+  0%, 100% { transform: scale(1); }
+  14% { transform: scale(1.13); }
+  28% { transform: scale(1); }
+  42% { transform: scale(1.08); }
+  56% { transform: scale(1); }
+}
+
+.throb {
+  animation: heart-throb 1.6s ease-in-out infinite;
+}
+
+.glow {
+  text-shadow:
+    0 0 1px color-mix(in srgb, currentColor calc(var(--glow-strength) * 100%), transparent),
+    0 0 7px color-mix(in srgb, currentColor calc(var(--glow-strength) * 45%), transparent);
+}
+
+.glow-soft {
+  text-shadow: 0 0 6px
+    color-mix(in srgb, currentColor calc(var(--glow-strength) * 35%), transparent);
+}
+
+@keyframes noise-drift {
+  0% { background-position: 0 0; }
+  25% { background-position: -22px 14px; }
+  50% { background-position: 16px -20px; }
+  75% { background-position: -14px -8px; }
+  100% { background-position: 0 0; }
+}
+
+@keyframes crt-flicker {
+  0%, 96%, 100% { opacity: 1; }
+  97% { opacity: 0.96; }
+  98% { opacity: 1; }
+  99% { opacity: 0.975; }
+}
+
+@keyframes blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+.cursor-blink {
+  animation: blink 1.06s step-end infinite;
+}
+
+@keyframes trace-in {
+  from { opacity: 0; transform: translateX(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.trace-in {
+  animation: trace-in 140ms ease-out both;
+}
+
+@keyframes panel-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+.panel-in {
+  animation: panel-in 180ms ease-out both;
+}
+
+@keyframes sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(400%); }
+}
+
+.sweep::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inline-size: 25%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--primary) 22%, transparent),
+    transparent
+  );
+  animation: sweep 1.15s linear infinite;
+}
+
+/* ───────────────────────────────  frames  ─────────────────────────────── */
+
+/*
+  An ASCII frame really is characters: the top and bottom rows are runs of
+  box-drawing glyphs clipped by overflow, so they tile to any width without
+  ever wrapping. The left/right edges are 1px borders, which at this scale are
+  visually identical to a column of "│" and behave properly when content grows.
+*/
+.frame {
+  position: relative;
+  /* Grid/flex items default to min-width:auto; without this a frame refuses
+     to shrink below the intrinsic width of its rule characters. */
+  min-inline-size: 0;
+  border-inline: 1px solid var(--rule);
+  background: var(--bg-raise);
+}
+
+.frame-rule {
+  display: flex;
+  align-items: center;
+  color: var(--rule);
+  white-space: nowrap;
+  line-height: 1;
+  user-select: none;
+}
+
+.frame-rule__fill {
+  flex: 1 1 auto;
+  overflow: hidden;
+  min-inline-size: 0;
+}
+
+.frame-label {
+  color: var(--primary);
+  letter-spacing: 0.14em;
+  font-size: 0.78em;
+  padding-inline: 0.35em;
+  white-space: nowrap;
+}
+
+.frame-body {
+  padding: 0.85rem 0.9rem;
+}
+
+@media (min-width: 640px) {
+  .frame-body {
+    padding: 1rem 1.15rem;
+  }
+}
+
+.frame--accent {
+  border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+}
+
+.frame--error {
+  border-color: color-mix(in srgb, var(--error) 60%, transparent);
+}
+.frame--error .frame-rule {
+  color: color-mix(in srgb, var(--error) 60%, transparent);
+}
+.frame--error .frame-label {
+  color: var(--error);
+}
+
+/* ───────────────────────────────  controls  ───────────────────────────── */
+
+.tbtn {
+  --tbtn-fg: var(--dim);
+  max-inline-size: 100%;
+  color: var(--tbtn-fg);
+  border: 1px solid transparent;
+  padding: 0.25rem 0.55rem;
+  white-space: nowrap;
+  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+  /* Comfortable touch target without inflating the visual box. */
+  min-block-size: 2rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+}
+
+.tbtn:hover:not(:disabled),
+.tbtn[aria-pressed='true'] {
+  --tbtn-fg: var(--primary);
+  border-color: var(--rule);
+  background: var(--select-bg);
+}
+
+.tbtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.tbtn--primary {
+  --tbtn-fg: var(--primary);
+  border-color: var(--rule);
+}
+
+.tbtn--danger:hover:not(:disabled) {
+  --tbtn-fg: var(--error);
+  border-color: color-mix(in srgb, var(--error) 50%, transparent);
+}
+
+@media (pointer: coarse) {
+  .tbtn {
+    min-block-size: 2.75rem;
+    padding-inline: 0.75rem;
+  }
+}
+
+/* Chips carrying real prose (the example queries) must wrap; the default
+   nowrap is right for short control labels only. */
+.tbtn--wrap {
+  white-space: normal;
+  text-align: start;
+  align-items: baseline;
+}
+
+.kbd {
+  border: 1px solid var(--rule);
+  padding: 0 0.35em;
+  font-size: 0.82em;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.term-input {
+  inline-size: 100%;
+  caret-color: transparent;
+  color: var(--fg);
+}
+
+/*
+  iOS zooms the entire page in when a focused input's text is under 16px, and it
+  does not zoom back out afterwards. The search field is the first thing anyone
+  touches, so it has to clear that bar on small screens — the terminal's own
+  sizing takes over again on anything larger.
+*/
+@media (max-width: 640px) {
+  .term-input,
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+.term-input::placeholder {
+  color: var(--dimmer);
+}
+
+/* The visible caret is a real block glyph, not the browser's line caret. */
+.term-input:focus {
+  outline: none;
+}
+
+.row-select {
+  display: block;
+  inline-size: 100%;
+  text-align: start;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid transparent;
+  transition: background-color 110ms ease, border-color 110ms ease;
+}
+
+.row-select:hover,
+.row-select[data-active='true'] {
+  background: var(--select-bg);
+  border-color: var(--rule);
+}
+
+.row-select[data-active='true'] {
+  border-inline-start-color: var(--primary);
+}
+
+/* ───────────────────────────  text utilities  ─────────────────────────── */
+
+.t-dim { color: var(--dim); }
+.t-dimmer { color: var(--dimmer); }
+.t-primary { color: var(--primary); }
+.t-accent { color: var(--accent); }
+.t-warn { color: var(--warn); }
+.t-error { color: var(--error); }
+.t-info { color: var(--info); }
+.t-rule { color: var(--rule); }
+
+.label {
+  letter-spacing: 0.16em;
+  font-size: 0.76em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.ascii {
+  white-space: pre;
+  font-variant-ligatures: none;
+  letter-spacing: 0;
+  line-height: 1;
+  user-select: none;
+}
+
+.nowrap-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+
+.clip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-inline-size: 0;
+}
+
+/* ───────────────────────────────  logo  ───────────────────────────────── */
+
+.logo-large {
+  /* 58 characters wide; the lower bound keeps it inside a 360px phone. */
+  font-size: clamp(5.4px, 1.95vw, 16px);
+  line-height: 1.02;
+  color: var(--primary);
+}
+
+.logo-mini {
+  font-size: clamp(7px, 1.4vw, 10px);
+  line-height: 1.05;
+  color: var(--primary);
+}
+
+/* ─────────────────────────────  visualizer  ───────────────────────────── */
+
+.viz {
+  color: var(--primary);
+  line-height: 1;
+  letter-spacing: 0.04em;
+  white-space: pre;
+  overflow: hidden;
+}
+
+.viz--idle {
+  color: var(--dimmer);
+}
+
+/* ───────────────────────  YouTube player container  ───────────────────── */
+
+/*
+  YouTube's Terms of Service require the embedded player to be visible and at
+  least 200x200px. We honour that: the player sits in a real, on-screen panel.
+  It is never hidden, shrunk below the minimum, or covered by other elements.
+*/
+.yt-stage {
+  position: relative;
+  inline-size: 100%;
+  aspect-ratio: 16 / 9;
+  min-block-size: 200px;
+  background: var(--bg-sunk);
+  border: 1px solid var(--rule);
+}
+
+/*
+  "Hide video" shrinks the player to YouTube's documented minimum rather than
+  removing it. A hidden or undersized player breaks their terms, and a 0x0
+  mount never initialises at all.
+*/
+.yt-stage--mini {
+  inline-size: 220px;
+  block-size: 200px;
+  aspect-ratio: auto;
+  margin-inline: auto;
+}
+
+/*
+  DESCENDANT, not child.
+  
+  The IFrame API sometimes replaces the mount element with the iframe and
+  sometimes builds the iframe inside it, depending on how the mount is nested.
+  A `>` selector only covers the first case, and in the second the iframe keeps
+  YouTube's default 640x360 and ignores the stage entirely.
+*/
+.yt-stage iframe,
+.yt-stage > div {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  border: 0;
+}
+
+/*
+  Click shield.
+
+  `controls: 0` hides YouTube's chrome but the video surface itself still
+  responds — a click pauses, a double-tap seeks ten seconds — and any of that
+  moves THIS listener out of step with the room while the interface goes on
+  claiming they are in time. The shield sits over the whole stage and swallows
+  every pointer event, so the room's transport is the only way to change what is
+  playing. It is transparent and carries no controls of its own, so the player
+  underneath stays fully visible, as YouTube's terms require.
+*/
+.yt-stage__shield {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  cursor: default;
+  /* Belt and braces: the element accepts events precisely so nothing beneath
+     it can receive them. */
+  background: transparent;
+}
+
+/* ─────────────────────────────  scroll areas  ─────────────────────────── */
+
+.scroll-y {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/* ═══════════════════════  SEEK BAR  ════════════════════════════════════ */
+
+.seek {
+  inline-size: 100%;
+}
+
+.seek__times {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 12px;
+  margin-block-end: 0.15rem;
+}
+
+.seek__elapsed {
+  color: var(--primary);
+}
+
+.seek__total {
+  color: var(--dim);
+}
+
+.seek__badge {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--warn);
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+  padding: 0.05rem 0.35rem;
+  white-space: nowrap;
+}
+
+/*
+  The bar is one line of text tall, but the finger gets the whole padded box.
+  Apple and Google both ask for ~44px; the padding buys that without thickening
+  the rule itself.
+*/
+.seek__hit {
+  position: relative;
+  display: block;
+  /* 16px either side of a 14px line clears the 44px both platforms ask for. */
+  padding-block: 1rem;
+  margin-block: -0.6rem;
+}
+
+.seek__track {
+  display: flex;
+  inline-size: 100%;
+  white-space: pre;
+  overflow: hidden;
+  line-height: 1;
+  font-size: 14px;
+  user-select: none;
+}
+
+.seek__done {
+  color: var(--primary);
+  text-shadow: 0 0 calc(2px + var(--beat) * 8px)
+    color-mix(in srgb, var(--primary) calc(35% + var(--beat) * 45%), transparent);
+}
+
+.seek__head {
+  color: var(--primary);
+  text-shadow: 0 0 calc(4px + var(--beat) * 12px) var(--primary);
+}
+
+.seek__left {
+  color: var(--rule);
+}
+
+/* Where you would land if you let go now. */
+.seek__bubble {
+  position: absolute;
+  inset-block-end: 100%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  padding: 0.1rem 0.4rem;
+  color: var(--bg);
+  background: var(--primary);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.seek__input,
+.vol__input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  /*
+    Without this a drag along the bar is claimed by the page scroller on both
+    iOS and Android, and seeking by touch simply does not work — the page moves
+    under the finger instead.
+  */
+  touch-action: none;
+}
+
+.seek__input:disabled {
+  cursor: not-allowed;
+}
+
+/* ═══════════════════════  TRANSPORT  ═══════════════════════════════════ */
+
+.transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.transport__step,
+.transport__play,
+.vol__mute {
+  /* One comfortable tap target for every control in the row. */
+  min-block-size: 2.75rem;
+  min-inline-size: 2.75rem;
+  justify-content: center;
+}
+
+.transport__play {
+  min-inline-size: 7.5rem;
+  font-size: 15px;
+  letter-spacing: 0.08em;
+}
+
+.vol {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.vol__hit {
+  position: relative;
+  padding-block: 0.85rem;
+  margin-block: -0.85rem;
+  display: flex;
+  align-items: center;
+}
+
+.vol__meter {
+  font-size: 13px;
+  line-height: 1;
+  white-space: pre;
+  user-select: none;
+}
+
+/* On a phone the volume slider is dead weight — the hardware keys own it. */
+@media (max-width: 560px) {
+  .vol__hit {
+    display: none;
+  }
+}
+
+/* ═══════════════════════  READOUT GRID  ════════════════════════════════ */
+
+/*
+  Hairline grid: the gap shows the container's background through, which draws
+  every rule at exactly one device pixel without a border on each cell doubling
+  up along the shared edges.
+*/
+.readout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  background: var(--rule);
+  border: 1px solid var(--rule);
+}
+
+@media (min-width: 720px) {
+  .readout {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1000px) {
+  .readout {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.readout__cell {
+  background: var(--bg-raise);
+  padding: 0.45rem 0.6rem;
+  min-inline-size: 0;
+}
+
+.readout__label {
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  color: var(--dimmer);
+  margin: 0 0 0.15rem;
+}
+
+.readout__value {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.readout__note {
+  display: block;
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+/* Buttons inside a cell should read as the value, not as furniture. */
+.readout__action {
+  padding: 0;
+  min-block-size: 1.4rem;
+  font-size: 12px;
+  border: 0;
+}
+
+.readout__action:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+  text-decoration: underline;
+}
+
+/* ═══════════════════════  RATING  ══════════════════════════════════════ */
+
+.rating-slot {
+  border-block-start: 1px solid var(--rule);
+  padding-block-start: 0.65rem;
+}
+
+.rating {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.rating__summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.rating__score {
+  font-size: 26px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.rating__hearts {
+  letter-spacing: 0.12em;
+}
+
+.rating__meta {
+  font-size: 11px;
+}
+
+/* ── the one-tap row ─────────────────────────────────────────────────── */
+
+.rating__quick {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.15rem;
+}
+
+.rating__pip {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0.35rem 0.1rem;
+  /* Ten targets on one row still have to be tappable on a phone. */
+  min-inline-size: 1.9rem;
+  min-block-size: 2.6rem;
+  font-size: 19px;
+  line-height: 1;
+  color: var(--dim);
+  cursor: pointer;
+  transition: color 90ms ease, transform 90ms ease;
+}
+
+.rating__pip--lit {
+  color: var(--primary);
+}
+
+/* Only lift while a pointer is actually previewing a score, so the resting
+   row — which just reports the current average — stays flat and calm. */
+.rating__pip--preview.rating__pip--lit {
+  transform: translateY(-2px);
+  text-shadow: 0 0 8px color-mix(in srgb, var(--primary) 55%, transparent);
+}
+
+.rating__pip:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.rating__quickvalue {
+  font-size: 11px;
+  /* Reserved so the row does not jump as the readout appears and clears. */
+  min-inline-size: 8ch;
+  margin-inline-start: 0.35rem;
+}
+
+.rating__detail {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  /* Beside the hearts, not exiled to the far edge of a half-width column. */
+  margin-inline-start: 0.5rem;
+  /* It was a dim ghost among ten hearts; give it an edge and a glow so it
+     reads as the way in rather than as a caption. */
+  border-color: var(--primary);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--primary) 22%, transparent);
+}
+
+.rating__detail:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--primary) 38%, transparent);
+}
+
+/* ── the temporary panel ─────────────────────────────────────────────── */
+
+/*
+  The console, dropped into the pose that draws it.
+
+  Positioned in fractions of the ART, not of the column, so it stays registered
+  with the drawing at every size — the fourth frame exists to hold this panel,
+  and a box that drifted off the console it sits in would look like a mistake.
+*/
+.side__console {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  overflow: hidden;
+}
+
+.dials {
+  inline-size: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.15rem;
+  padding: 0.3rem 0.4rem;
+  background: color-mix(in srgb, var(--bg-sunk) 90%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary) 70%, transparent);
+  container-type: inline-size;
+}
+
+.dials__head,
+.dials__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+  flex-shrink: 0;
+}
+
+.dials__body {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+/*
+  Everything scales with the panel, and the panel scales with the drawing.
+  Container units rather than viewport units: the column is half the screen on
+  a desktop and all of it on a laptop, and a vw-sized dial would be wrong in one
+  of them.
+*/
+.dials .label,
+.dials__hint {
+  font-size: clamp(6px, 4cqi, 10px);
+  letter-spacing: 0.08em;
+}
+
+.dials__save {
+  font-size: clamp(7px, 4.4cqi, 11px);
+  min-block-size: 0;
+  padding: 0.1rem 0.4rem;
+}
+
+.dial {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.dial__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.3rem;
+}
+
+.dial__label {
+  font-size: clamp(5px, 3.6cqi, 9px);
+  letter-spacing: 0.1em;
+  color: var(--dim);
+}
+
+.dial__value {
+  font-size: clamp(6px, 4cqi, 10px);
+  color: var(--primary);
+}
+
+/*
+  The track, built exactly like the volume control: a character meter with a
+  transparent range input laid over it. The input covers THIS box and nothing
+  else, so the position you click is the position the meter reads.
+*/
+.dial__track {
+  position: relative;
+  display: block;
+  /* Padding gives the finger a target without thickening the drawn bar. */
+  padding-block: 0.15rem;
+}
+
+.dial__meter {
+  display: block;
+  /* 18 cells (16 plus the two brackets) at a 0.6em advance must span the panel:
+     18 * 0.6 = 10.8em = 100cqi, so 1em = 9.26cqi. */
+  font-size: 9.2cqi;
+  line-height: 1;
+  white-space: pre;
+  letter-spacing: 0;
+  user-select: none;
+}
+
+.dial__input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  touch-action: none;
+}
+
+/* ═══════════════════════  RATING BOX  ══════════════════════════════════ */
+
+/*
+  The rating gets a frame of its own and the full width of the art above it, so
+  the column reads as one object rather than a picture with a caption under it.
+*/
+.rating-box {
+  inline-size: 100%;
+  border: 1px solid var(--rule);
+  background: color-mix(in srgb, var(--bg-raise) 70%, transparent);
+  padding: 0.75rem 0.9rem 0.85rem;
+}
+
+/* On a phone the dials live here instead of on the backdrop art. */
+.rating-box__dials {
+  margin-block-start: 0.75rem;
+  container-type: inline-size;
+}
+
+.rating-box__dials .dials {
+  border-color: var(--primary);
+  padding: 0.6rem 0.7rem;
+  gap: 0.4rem;
+}
+
+.rating-box__dials .dial {
+  padding-block: 0.15rem;
+}
+
+.rating-box__title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-end: 0.5rem;
+  padding-block-end: 0.4rem;
+  border-block-end: 1px solid var(--rule);
+}
+
+/* ── what each part scored ───────────────────────────────────────────── */
+
+.rating__yours {
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.rating__breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 1rem;
+}
+
+.rating__part {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  font-size: 11px;
+}
+
+.rating__partlabel {
+  letter-spacing: 0.14em;
+  color: var(--dimmer);
+}
+
+.rating__partvalue {
+  color: var(--dim);
+}
+
+/* ═══════════════════════  OPEN-IN ROW  ═════════════════════════════════ */
+
+.openrow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.openrow__label {
+  flex-shrink: 0;
+}
+
+.openrow__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.openrow__link {
+  font-size: 11px;
+  min-block-size: 2.25rem;
+}
+
+/* ═══════════════════════  BOOT  ════════════════════════════════════════ */
+
+.boot {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--bg);
+  transition: opacity 340ms ease;
+}
+
+.boot--leaving {
+  opacity: 0;
+  /* Nothing behind it should be clickable through a fading sheet. */
+  pointer-events: none;
+}
+
+.boot__canvas {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  /* Scaled from the centre by the component: the plane comes forward as the
+     characters arrive, which is what makes them read as flying out of depth
+     rather than sliding in from the edges. */
+  transform-origin: 50% 50%;
+}
+
+.boot__hint {
+  position: absolute;
+  inset-block-end: 1.5rem;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+}
+
+/* ═══════════════════════  ASCII BACKDROP  ══════════════════════════════ */
+
+/*
+  A character field covering the whole viewport, drawn every frame from the
+  music. See AsciiBackdrop — the glyphs come from the same ramp as the portrait,
+  so the background is built out of the interface's own alphabet rather than
+  sitting behind it as unrelated texture.
+*/
+.ascii-backdrop {
+  position: fixed;
+  inset: 0;
+  /* `inset: 0` on a fixed element stops at the scrollbar gutter, leaving a bare
+     strip down the edge. The page already hides horizontal overflow, so the
+     viewport width can be taken literally here. */
+  inline-size: 100vw;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  /* Present while the room is quiet; the music lifts it further. */
+  opacity: calc(0.22 + var(--level) * 0.4);
+  transition: opacity 320ms ease;
+  /*
+    A very gentle centre fade, and nothing more. The portrait is protected in
+    the field itself now (see `leftGuard`), which is a better place for it — a
+    mask can only dim a rectangle, whereas the field can simply be quieter over
+    there while still covering it. This is left only so body text in the middle
+    of the screen does not sit directly on top of the busiest part.
+  */
+  mask-image: radial-gradient(
+    ellipse 125% 115% at 50% 50%,
+    rgb(0 0 0 / 74%) 0%,
+    rgb(0 0 0 / 93%) 58%,
+    rgb(0 0 0 / 100%) 100%
+  );
+}
+
+.ascii-backdrop__field {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  white-space: pre;
+  line-height: 1.02;
+  letter-spacing: 0;
+  /* Pulled back toward the rule colour: the field is atmosphere, and the
+     portrait beside it has to stay the brightest thing on the page. */
+  color: color-mix(in srgb, var(--primary) 58%, var(--rule));
+  user-select: none;
+  /* The glyph churn is the animation; this only tints it. */
+  transition: color 220ms linear;
+}
+
+/* ═══════════════════════  PORTRAIT  ════════════════════════════════════ */
+
+/*
+  Half the screen is the portrait.
+
+  It is sticky rather than fixed so it participates in the grid — a fixed pane
+  would need its width hard-coded in two places and would drift out of step with
+  the content column on every breakpoint.
+*/
+.stage {
+  position: relative;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: 1fr;
+  inline-size: 100%;
+  flex-grow: 1;
+}
+
+.stage__main {
+  min-inline-size: 0;
+  margin-inline: auto;
+  max-inline-size: 72rem;
+}
+
+/*
+  The left column: the portrait, and the rating that belongs to it.
+
+  Narrow screens cannot spare half their width for a portrait and still be a
+  usable player, so below the split breakpoint the ART moves behind the
+  interface while the rating stays in the flow beneath it. `position: fixed`
+  takes the picture out of the layout without taking it off the screen.
+*/
+.stage__side {
+  position: relative;
+  z-index: 10;
+  min-inline-size: 0;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-inline-size: 0;
+}
+
+.side__art {
+  position: relative;
+  inline-size: 100%;
+}
+
+@media (max-width: 1099px) {
+  .side__art {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    opacity: 0.16;
+  }
+
+  .side__art .ascii-portrait-fit {
+    inline-size: 150%;
+  }
+
+  /* Only the picture goes behind; the rating stays where it can be used. */
+  .side {
+    padding-inline: 0.75rem;
+  }
+}
+
+@media (min-width: 1100px) {
+  .stage {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+
+  .stage__main {
+    margin-inline: 0;
+    max-inline-size: none;
+  }
+
+  .stage__side {
+    position: sticky;
+    inset-block-start: 0;
+    align-self: start;
+    padding: 1.5rem 1.75rem;
+    min-block-size: 100dvh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+}
+
+/*
+  Sizing container. The art is exactly 100 columns wide and a monospace cell is
+  ~0.6em, so 100 * 0.6em = 60em must equal 100cqi — hence ~1.66cqi per em. Doing
+  this in viewport units instead would be wrong the moment the pane is not
+  exactly half the window.
+*/
+.ascii-portrait-fit {
+  container-type: inline-size;
+  inline-size: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.ascii-portrait {
+  margin: 0;
+  white-space: pre;
+  /* Fallback only. The component measures the real advance and overrides this
+     inline, because assuming 0.6em left the drawing inset from the box below
+     it — see AsciiPortrait. */
+  font-size: 1.6667cqi;
+  line-height: 1;
+  letter-spacing: 0;
+  color: var(--primary);
+  opacity: 0.5;
+  user-select: none;
+  transition:
+    opacity 500ms ease,
+    color 300ms ease;
+}
+
+@supports not (container-type: inline-size) {
+  .ascii-portrait {
+    font-size: clamp(3px, 0.78vw, 9px);
+  }
+}
+
+/*
+  Playing. The frame swap is the animation — this only lets the face brighten
+  and lean with the beat. The scale is deliberately tiny: a portrait that lunges
+  at every kick is a distraction, one that breathes is not.
+*/
+.ascii-portrait--live {
+  opacity: calc(0.62 + var(--level) * 0.3 + var(--beat) * 0.08);
+  color: color-mix(in srgb, var(--accent) calc(var(--beat) * 50%), var(--primary));
+  transform: scale(calc(1 + var(--beat) * 0.014));
+  text-shadow: 0 0 calc(var(--beat) * 14px)
+    color-mix(in srgb, var(--primary) calc(var(--beat) * 45%), transparent);
+}
+
+/* ═══════════════════════  REACTION PALETTE  ════════════════════════════ */
+
+.reaction-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-inline-size: 0;
+  /* Without this the strip below sizes to its content and pushes the whole
+     player wider than the screen instead of scrolling inside it. */
+  inline-size: 100%;
+}
+
+/*
+  On a phone this is one swipeable row, not five stacked ones.
+
+  Sixteen faces at a 44px touch target wrap into five rows and eat 236px of a
+  812px screen — most of the player pushed off-screen to show a palette nobody
+  is looking at yet. A single horizontal strip is both compact and the gesture
+  people already expect from a row of stickers.
+*/
+.reaction-bar__grid {
+  display: flex;
+  flex-wrap: nowrap;
+  /*
+    One gap value, applied both ways. The faces are wildly different widths —
+    `♥` against `(ノ◕ヮ◕)ノ*:･ﾟ✧` — so the only thing that can look regular is the
+    SPACE BETWEEN them, never the items themselves. Equal padding inside each
+    button then keeps every face sitting the same distance from its own edges.
+  */
+  gap: 0.6rem;
+  /* A definite basis of 0 plus min-width 0 is what actually lets a nowrap flex
+     child shrink below its content and scroll. `auto` basis grows instead. */
+  flex: 1 1 0;
+  min-inline-size: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  padding-block-end: 2px;
+}
+
+.reaction-bar__grid::-webkit-scrollbar {
+  display: none;
+}
+
+.reaction-bar__btn {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+}
+
+/* With room to spare, let them wrap and be seen all at once. */
+@media (min-width: 720px) {
+  .reaction-bar__grid {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    row-gap: 0.6rem;
+  }
+}
+
+/*
+  Kaomoji are variable width, unlike the single glyphs these replaced, so the
+  buttons size to their content instead of sitting on the character grid.
+*/
+.reaction-bar__btn {
+  font-size: 12px;
+  line-height: 1.35;
+  padding-inline: 0.65rem;
+  white-space: nowrap;
+  transition:
+    transform 120ms ease,
+    color 120ms ease;
+}
+
+.reaction-bar__btn:hover {
+  color: var(--primary);
+  transform: translateY(-2px) scale(1.06);
+}
+
+/* Floating reactions must not wrap mid-face on the way up. */
+.reaction {
+  white-space: nowrap;
+}
+
+/* ═══════════════════════  DISCO MODE  ══════════════════════════════════ */
+
+/*
+  Everything here hangs off `.disco`, which is present only while a song is
+  actually playing, and every value inside reads --level or --beat. Nothing runs
+  on a timer, so when the music stops the room goes still rather than strobing
+  at an empty page.
+*/
+.disco-wash {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 400ms ease;
+  background:
+    radial-gradient(
+      circle at 18% 22%,
+      color-mix(in srgb, var(--primary) 26%, transparent),
+      transparent 42%
+    ),
+    radial-gradient(
+      circle at 82% 30%,
+      color-mix(in srgb, var(--accent) 22%, transparent),
+      transparent 46%
+    ),
+    radial-gradient(
+      circle at 50% 96%,
+      color-mix(in srgb, var(--primary) 20%, transparent),
+      transparent 52%
+    );
+}
+
+.disco .disco-wash {
+  opacity: calc(0.1 + var(--level) * 0.5 + var(--beat) * 0.3);
+}
+
+/* The frame borders catch the beat. */
+.disco .frame {
+  border-color: color-mix(
+    in srgb,
+    var(--primary) calc(14% + var(--beat) * 46%),
+    var(--rule)
+  );
+  box-shadow: 0 0 calc(var(--beat) * 16px)
+    color-mix(in srgb, var(--primary) calc(var(--beat) * 16%), transparent);
+}
+
+/* A slow hue drift across the accent, so long songs do not sit on one colour. */
+.disco .love-glow {
+  filter: hue-rotate(calc(var(--level) * 26deg));
+}
+
+.disco .ascii-backdrop {
+  opacity: calc(0.28 + var(--level) * 0.46 + var(--beat) * 0.22);
+}
+
+.disco .ascii-backdrop__field {
+  color: color-mix(
+    in srgb,
+    var(--accent) calc(10% + var(--beat) * 48%),
+    color-mix(in srgb, var(--primary) 66%, var(--rule))
+  );
+  text-shadow: 0 0 calc(var(--beat) * 14px)
+    color-mix(in srgb, var(--primary) calc(var(--beat) * 30%), transparent);
+}
+
+/* The wordmark leans into the beat. */
+.disco .logo-large,
+.disco .logo-mini {
+  color: color-mix(in srgb, var(--accent) calc(var(--beat) * 42%), var(--primary));
+  text-shadow: 0 0 calc(4px + var(--beat) * 22px)
+    color-mix(in srgb, var(--primary) calc(30% + var(--beat) * 50%), transparent);
+  transform: scale(calc(1 + var(--beat) * 0.012));
+}
+
+/* ──────────────────────  motion + contrast overrides  ─────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .crt-noise,
+  .sweep::after,
+  .disco-wash {
+    display: none;
+  }
+
+  /*
+    The backdrop stays. AsciiBackdrop draws a single frame and stops when motion
+    is reduced, so there is nothing moving to object to — and hiding it outright
+    would strip the design away from the people who asked for less movement, not
+    less interface.
+  */
+  .ascii-backdrop {
+    opacity: 0.26;
+  }
+
+  /* The portrait holds frame one; the component stops its own loop. */
+  .ascii-portrait--live {
+    transform: none !important;
+    text-shadow: none !important;
+    opacity: 0.6 !important;
+  }
+
+  /* Keep the reactive channels readable but stop them animating. */
+  .beat-scale,
+  .heart-pulse,
+  .throb {
+    transform: none !important;
+    animation: none !important;
+  }
+
+  .reaction {
+    animation-duration: 1ms !important;
+  }
+
+  /* A non-blinking caret still needs to be visible. */
+  .cursor-blink {
+    opacity: 1;
+  }
+}
+
+@media (forced-colors: active) {
+  .frame,
+  .kbd,
+  .tbtn {
+    border-color: CanvasText;
+  }
+  .crt-scanlines::before,
+  .crt-vignette::after,
+  .crt-noise,
+  .ascii-backdrop,
+  .disco-wash {
+    display: none;
+  }
+  .glow,
+  .glow-soft {
+    text-shadow: none;
+  }
+}
+
+/* Screen-reader-only, but still focusable (used by the skip link). */
+.sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.sr-only.focusable:focus-visible {
+  position: static;
+  inline-size: auto;
+  block-size: auto;
+  margin: 0;
+  clip-path: none;
+  padding: 0.5rem 0.75rem;
+  background: var(--bg-raise);
+  border: 1px solid var(--primary);
+}
+
+@media print {
+  .crt-scanlines::before,
+  .crt-vignette::after,
+  .crt-noise {
+    display: none;
+  }
+}

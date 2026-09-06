@@ -1,0 +1,35 @@
+{
+  "name": "tty-fm",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TTY.FM - an intelligent music search terminal. ASCII interface, fuzzy/semantic song matching, legal playback via official YouTube & Spotify APIs.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "node scripts/build.mjs",
+    "start": "next start",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "test:search": "node scripts/probe-search.mjs",
+    "setup": "node scripts/setup.mjs",
+    "setup:check": "node scripts/setup.mjs --check",
+    "build:start": "node scripts/build.mjs && next start"
+  },
+  "dependencies": {
+    "next": "15.5.4",
+    "react": "19.1.1",
+    "react-dom": "19.1.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.1.13",
+    "@types/node": "22.15.3",
+    "@types/react": "19.1.10",
+    "@types/react-dom": "19.1.7",
+    "eslint": "9.35.0",
+    "eslint-config-next": "15.5.4",
+    "postcss": "8.5.6",
+    "tailwindcss": "4.1.13",
+    "tsx": "^4.20.3",
+    "typescript": "5.9.2"
+  }
+}

@@ -1,0 +1,33 @@
+# Render blueprint for SofiaFM.
+#
+# The room lives in this process's memory — one shared object holding what is
+# playing, the queue, and every open SSE connection. That is the right design
+# for a synchronised listening room and the wrong one for serverless, where
+# each request may land on a different instance with its own empty room.
+#
+# So: ONE web service, and it must stay one. Do not raise the instance count.
+# Two instances means two rooms, and listeners get silently split between them.
+
+services:
+  - type: web
+    name: sofiafm
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    # Pure config report, no outbound calls — safe to poll.
+    healthCheckPath: /api/status
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # `sync: false` means "ask me in the dashboard" — no secret goes in this
+      # file, which is committed.
+      - key: YOUTUBE_API_KEY
+        sync: false
+      - key: SPOTIFY_CLIENT_ID
+        sync: false
+      - key: SPOTIFY_CLIENT_SECRET
+        sync: false
+      - key: NEXT_PUBLIC_SPOTIFY_CLIENT_ID
+        sync: false
