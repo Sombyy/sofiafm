@@ -69,12 +69,22 @@ function CallbackInner(): React.JSX.Element {
            */
           const back = new URL(returnTo || '/', window.location.origin);
           if (back.hostname === '127.0.0.1') back.hostname = 'localhost';
-          if (handoff) back.searchParams.set('sp', handoff);
 
-          if (back.origin === window.location.origin && !handoff) {
-            router.replace(back.pathname + back.search);
-          } else {
+          /*
+           * The session cookie was just set on THIS origin, so it only needs to
+           * travel if we are leaving. On a deployed site we are not: the
+           * callback lands on the same host the app runs on, and putting a
+           * handoff id in the URL there would send the app to claim a session
+           * out of server memory for no reason — which is precisely what broke
+           * on multi-instance hosts.
+           */
+          const crossOrigin = back.origin !== window.location.origin;
+          if (crossOrigin && handoff) back.searchParams.set('sp', handoff);
+
+          if (crossOrigin) {
             window.location.replace(back.toString());
+          } else {
+            router.replace(back.pathname + back.search);
           }
         }, 550);
       })

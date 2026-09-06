@@ -32,6 +32,8 @@ import {
 } from '@/services/spotify/auth';
 import {
   beginAuth,
+  pkceCookieName,
+  PKCE_COOKIE_MAX_AGE,
   createHandoff,
   takeHandoff,
   takeVerifier,
@@ -121,7 +123,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const jar = await cookies();
   const cfg = getConfig();
 
-  const secure = process.env.NODE_ENV === 'production';
+  /*
+   * Derived from the scheme the browser is actually using, not from NODE_ENV.
+   * A `Secure` cookie is silently dropped over plain http, so keying this off
+   * the build mode broke `npm run build:start` on http://localhost — the
+   * cookies were set, discarded, and sign-in failed with no visible cause.
+   */
+  const secure = redirectUriFor(request).startsWith('https:');
   const setRefresh = (response: NextResponse, token: string): void => {
     response.cookies.set(REFRESH_COOKIE, token, {
       httpOnly: true,
@@ -131,6 +139,26 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       maxAge: COOKIE_MAX_AGE,
     });
   };
+  const pkceCookie = pkceCookieName(secure);
+  /*
+   * Flipped as soon as an exchange looks at the cookie. From that instant the
+   * verifier is spent and EVERY exit has to clear it — including a throw out of
+   * Spotify's token endpoint, which is handled far below in the catch. Leaving
+   * it set there would let a failed callback be replayed, which is the one
+   * thing single-use is supposed to prevent.
+   */
+  let pkceSpent = false;
+  const clearPkce = (response: NextResponse): NextResponse => {
+    response.cookies.set(pkceCookie, '', {
+      httpOnly: true,
+      secure,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 0,
+    });
+    return response;
+  };
+
   const clearRefresh = (response: NextResponse): void => {
     response.cookies.set(REFRESH_COOKIE, '', {
       httpOnly: true,
@@ -161,7 +189,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     /* ── begin: mint state + challenge, hand back the authorize URL ────── */
     if (action === 'begin') {
-      const { state, challenge } = beginAuth();
+      const { state, challenge, cookieValue } = beginAuth();
       const params = new URLSearchParams({
         client_id: cfg.spotify.clientId ?? '',
         response_type: 'code',
@@ -171,9 +199,23 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         code_challenge_method: 'S256',
         code_challenge: challenge,
       });
-      return NextResponse.json({
+      const response = NextResponse.json({
         authorizeUrl: `${AUTHORIZE_URL}?${params.toString()}`,
       });
+      /*
+       * The verifier travels with the browser, not in this process's memory.
+       * `lax` is required, not merely tolerated: the callback arrives as a
+       * top-level navigation from accounts.spotify.com, and `strict` would
+       * withhold the cookie exactly when it is needed.
+       */
+      response.cookies.set(pkceCookieName(secure), cookieValue, {
+        httpOnly: true,
+        secure,
+        sameSite: 'lax',
+        path: '/',
+        maxAge: PKCE_COOKIE_MAX_AGE,
+      });
+      return response;
     }
 
     /* ── logout ───────────────────────────────────────────────────────── */
@@ -198,17 +240,25 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         );
       }
 
-      // The verifier never touched the browser, so the origin split cannot
-      // lose it. Single use, which is what makes `state` a real CSRF guard.
-      const verifier = takeVerifier(state);
+      /*
+       * The verifier comes back in the cookie `begin` set, and only counts if
+       * the state inside it matches the one Spotify echoed. Single use: the
+       * cookie is cleared on every outcome below, success or failure, so a
+       * replayed callback has nothing left to redeem.
+       */
+      pkceSpent = true;
+      const verifier = takeVerifier(jar.get(pkceCookie)?.value, state);
+
       if (!verifier) {
-        return NextResponse.json(
-          {
-            error: appError('E_AUTH_REQUIRED', {
-              message: 'That sign-in link has expired. Please try connecting again.',
-            }),
-          },
-          { status: 400 },
+        return clearPkce(
+          NextResponse.json(
+            {
+              error: appError('E_AUTH_REQUIRED', {
+                message: 'That sign-in link has expired. Please try connecting again.',
+              }),
+            },
+            { status: 400 },
+          ),
         );
       }
 
@@ -225,15 +275,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         tokens.refreshToken,
       );
 
-      // Park the session so the app's real origin can claim it.
+      // Park the session in case the callback has to hop back to a different
+      // origin. Only local development ever claims it; see session.ts.
       if (tokens.refreshToken) {
         const handoff = createHandoff(tokens.refreshToken);
         const payload = await response.json();
         const withHandoff = NextResponse.json({ ...payload, handoff });
         setRefresh(withHandoff, tokens.refreshToken);
-        return withHandoff;
+        return clearPkce(withHandoff);
       }
-      return response;
+      return clearPkce(response);
     }
 
     /* ── adopt: the app origin claims the session ─────────────────────── */
@@ -281,6 +332,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const response = NextResponse.json({ error }, { status: 401 });
     // A dead refresh token should not keep failing forever.
     if (error.code === 'E_AUTH_REQUIRED') clearRefresh(response);
+    // Spotify refused the code: the verifier went with it, so retire it here
+    // rather than leaving a spent cookie behind for a replay to find.
+    if (pkceSpent) clearPkce(response);
     return response;
   }
 }

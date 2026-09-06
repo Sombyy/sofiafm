@@ -123,11 +123,11 @@ two rooms — exactly the bug you just left Vercel to escape. If you ever need
 more than one instance, the room has to move to Redis first; the note at the
 top of `lib/room/state.ts` says the same thing.
 
-**Spotify sign-in depends on this too.** The PKCE verifier minted by `begin` is
-held in memory (`services/spotify/session.ts:52`) until `exchange` redeems it.
-Those are two separate requests, so across two instances the second one finds
-nothing and the user is told *"That sign-in link has expired"* — every time.
-This is why Spotify sign-in could never work on Vercel.
+Spotify sign-in used to depend on this too — the PKCE verifier was held in
+memory between `begin` and `exchange`, so across two instances the second
+request found nothing and every sign-in died with *"That sign-in link has
+expired"*. The verifier now travels in an httpOnly cookie, so sign-in works on
+any number of instances. The room does not, and still pins this to one.
 
 ---
 

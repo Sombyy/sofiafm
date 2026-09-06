@@ -178,19 +178,15 @@ check step 5 and redeploy.
 
 ## What will not work, and why
 
-> **Vercel is the wrong host for this app.** Three separate features — the
-> shared room, Spotify sign-in, and ratings/history — all assume one server
-> process holding state between requests. Vercel runs many interchangeable
+> **Vercel is the wrong host for this app.** The shared room and
+> ratings/history both assume one server process holding state between
+> requests. (Spotify sign-in used to as well; it now works anywhere.) Vercel runs many interchangeable
 > instances, so all three break intermittently. See RENDER.md; that move is the
 > fix, and it is not optional if you want synchronised listening.
 
 **The room splits in two.** Room state lives in `globalThis`, so each instance
 serves a different room. Two devices can get two different answers to "what is
 playing", and one will report an empty room.
-
-**Spotify sign-in fails with "that sign-in link has expired".** The PKCE
-verifier is stored in memory by `begin` and redeemed by `exchange` — two
-requests, usually two instances, so the second finds nothing.
 
 **Ratings and history do not persist.** They are written to
 `data/ratings.json` and `data/history.json`, and serverless hosts give every
