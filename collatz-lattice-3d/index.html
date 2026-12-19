@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Collatz step lattice in 3D</title>
+<meta name="claude:search" content="A rotatable 3D graph of the Collatz step lattice out to row 3000: square columns on a whole-number grid of ÷2 steps and ×3+1 steps, raised by how many numbers share those step counts, plus the limiting shape as the row number goes to infinity. Exact counts to row 116, then a k_x digit model. Switch between exact columns, a smooth surface and the infinite-row limit, and hover for counts.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#090c16;--panel:#111727;--line:#232c44;--ink:#e6ebf7;--dim:#93a0bd;--red:#ff5a5f;--green:#3fd98a;--blue:#5aa9ff;--gold:#ffd166}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1{font:700 clamp(22px,3vw,32px)/1.05 "Red Hat Display",system-ui,sans-serif;margin:0}
+b,.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding:10px clamp(12px,2vw,24px) 2px}
+header p{margin:4px 0 0;color:var(--dim);max-width:125ch;font-size:15px}
+.op{font-family:"JetBrains Mono",monospace;font-weight:600}
+.r{color:var(--red)}.g{color:var(--green)}.au{color:var(--gold)}
+.bar{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:8px clamp(12px,2vw,24px)}
+.tabs{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px}
+.tabs button{all:unset;cursor:pointer;padding:9px 16px;border-radius:8px;font:600 15px "Red Hat Display",sans-serif;color:var(--dim);min-height:24px}
+.tabs button[aria-selected=true]{background:#24304d;color:var(--ink)}
+.tabs button:focus-visible,select:focus-visible,input:focus-visible,.btn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+label.c,.chip{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--dim);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 12px;min-height:44px}
+label.c output{color:var(--ink);font-family:"JetBrains Mono",monospace;min-width:3.5ch}
+.chip b{color:var(--ink);font-weight:600}
+select{font:16px "Red Hat Text",sans-serif;background:#0c1222;color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:5px 8px}
+input[type=range]{accent-color:var(--gold);width:190px}
+input[type=checkbox]{accent-color:var(--green);width:18px;height:18px}
+.btn{all:unset;cursor:pointer;font:600 14px "Red Hat Display",sans-serif;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 14px;min-height:44px;display:flex;align-items:center}
+.btn:hover{border-color:#3a4870}
+body:not(.smooth) .sm{display:none}
+body.limit .nl{display:none}
+body:not(.limit) .li{display:none}
+body.pred .np{display:none}
+body:not(.pred) .pr{display:none}
+</style>
+<header>
+  <h1>Collatz step lattice in 3D</h1>
+  <p>Each square holds every number that reaches 1 in exactly <span class="op r">e × ÷2</span> and <span class="op g">o × (×3 then +1)</span>, so it is the k<sub>x</sub> columns of length o and digit sum at most e, together with their doublings. Counts are exact up to row 116. From row 117 to row 3000 they come from the k<sub>x</sub> digit model, beyond the <span class="au">gold line</span>. The <i>Infinite row</i> tab shows the shape the lattice settles into as the rows go on forever.</p>
+</header>
+<div class="bar" role="toolbar" aria-label="View controls">
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tExact" aria-selected="true">Exact</button>
+    <button role="tab" id="tSmooth" aria-selected="false">Smooth</button>
+    <button role="tab" id="tLimit" aria-selected="false">Infinite row</button>
+    <button role="tab" id="tPred" aria-selected="false">Predicted ∞</button>
+  </div>
+  <label class="c np"><span class="nl">Rows 0 –</span><span class="li">S = data row</span> <output id="rowsV">3000</output><input type="range" id="rows" min="4" max="3000" value="3000"></label>
+  <label class="c">Floor <select id="layout">
+    <option value="steps">Step counts: x = ÷2 steps, y = ×3+1 steps</option>
+    <option value="lattice">Lattice: x = ÷2 − ×3+1, y = total steps</option>
+  </select></label>
+  <label class="c">Height <select id="height">
+    <option value="log">log₁₀(1 + count)</option>
+    <option value="count">Count of numbers</option>
+    <option value="share">Share of its row's largest</option>
+  </select></label>
+  <label class="c sm">Smoothing σ <output id="sigV">1.0</output><input type="range" id="sig" min="0.5" max="20" step="0.5" value="1"></label>
+  <label class="c sm"><input type="checkbox" id="dots" checked> Exact tops</label>
+  <label class="c li"><input type="checkbox" id="ldots" checked> Show data rescaled</label>
+  <label class="c pr">S = <output id="psV">3000</output><input type="range" id="ps" min="0" max="1000" value="700" aria-label="Rows shown, S, on a log scale up to infinity"></label>
+  <button class="btn pr" id="play">Play to ∞</button>
+  <label class="c pr">Predict from <select id="src"><option value="all">All rows 0–3000</option><option value="exact">Exact rows 0–116 only</option></select></label>
+  <label class="c pr"><input type="checkbox" id="fcmp" checked> k<sub>x</sub> formula (wireframe)</label>
+  <button class="btn" id="reset">Reset view</button>
+  <button class="btn" id="full">Full screen</button>
+</div>
+
+<style>
+#stage{position:relative;height:max(560px,calc(100vh - 200px));margin:4px clamp(4px,1vw,12px) 0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:radial-gradient(ellipse at 50% 30%,#141b30 0%,#090c16 70%)}
+#stage:fullscreen{height:100vh;margin:0;border-radius:0;border:0}
+#cv{display:block;width:100%;height:100%;touch-action:none}
+#tip{position:absolute;pointer-events:none;background:rgba(9,12,22,.94);border:1px solid #2c3757;border-radius:10px;padding:9px 12px;font-size:13.5px;line-height:1.45;display:none;max-width:340px;z-index:3}
+#tip b{font-size:13px}
+#tip .k{color:var(--dim)}
+#legend{position:absolute;left:14px;bottom:14px;background:rgba(9,12,22,.85);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;width:min(290px,60%)}
+#legend .grad{height:10px;border-radius:5px;margin:6px 0 3px;background:linear-gradient(90deg,#440154,#3b528b,#21918c,#5ec962,#fde725)}
+#legend .ends{display:flex;justify-content:space-between;font-family:"JetBrains Mono",monospace;color:var(--dim)}
+#stat{position:absolute;right:14px;top:12px;font-family:"JetBrains Mono",monospace;font-size:13px;background:rgba(9,12,22,.85);border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--dim);max-width:calc(100% - 28px)}
+#stat span{color:var(--ink)}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:var(--dim);font-family:"JetBrains Mono",monospace;z-index:2}
+</style>
+<div id="stage">
+  <div id="load">Loading counts…</div>
+  <canvas id="cv" aria-label="3D graph of counts per square. Drag to rotate, scroll to zoom, right-drag to pan."></canvas>
+  <div id="stat"></div>
+  <div id="legend"><div id="legT">log₁₀(1 + count)</div><div class="grad"></div><div class="ends"><span>0</span><span id="legMax">–</span></div></div>
+  <div id="tip"></div>
+</div>
+
+<style>
+#charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin:10px clamp(4px,1vw,12px) 0}
+#charts figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+#charts figcaption{font:600 14px "Red Hat Display",sans-serif;color:var(--ink)}
+#charts figcaption span{display:block;font:400 13px "Red Hat Text",sans-serif;color:var(--dim)}
+#charts svg{width:100%;height:170px;display:block}
+body:not(.pred) #charts{display:none}
+.notes{padding:16px clamp(16px,3vw,32px) 40px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px 28px;color:var(--dim);font-size:15px}
+.notes h2{font:700 17px "Red Hat Display",sans-serif;color:var(--ink);margin:0 0 4px}
+.notes p{margin:0}
+.notes .big{font:600 15px "JetBrains Mono",monospace;color:var(--ink)}
+</style>
+<section id="charts" aria-label="How the shape changes as rows are added"></section>
+<section class="notes">
+  <div><h2>Axes and the k<sub>x</sub> link</h2><p>All axes start at 0, and x and y share one scale. The square for e ÷2 steps and o ×3+1 steps covers x from e to e+1 and y from o to o+1. An odd number whose k<sub>x</sub> column has o cells with digits adding up to L (landing mark put back) sits in square (o, L). Its doublings fill (o, L+1), (o, L+2) and so on. When zoomed out past about 160,000 squares, neighbouring squares are merged into k×k blocks, still drawn to the same grid. Each block's height is the average square in it, and hovering shows the block's range.</p></div>
+  <div><h2>Exact, rows 0–116</h2><p>Found by walking the Collatz tree backwards from 1. Up to row 63 every number is listed. After that, numbers are grouped by their remainder mod 3<sup>k</sup>, which fixes all their later steps. The two methods agree on every square of rows 0–63. Rows 0–116 hold 1,946,852,658,539 numbers.</p></div>
+  <div><h2>k<sub>x</sub> model, rows 117–3000</h2><p>Each number's remainder mod 3<sup>8</sup> is carried exactly. When a ×3+1 step back divides by 3, the ternary digit that comes into view is taken as random, the k<sub>x</sub> "digit shares" idea in ternary form. The model starts from the exact numbers of row 60 and is matched to the exact counts at row 116. Tested against rows 61–116, its row totals are within 0.001% and its large squares within a few parts per million on average. Carrying remainders mod 3<sup>10</sup> instead changes the counts by about 0.1 parts per million on average out to row 300. Counts beyond row 116 are expected values, not exact.</p></div>
+  <div><h2>Predicted ∞</h2><p>This tab extrapolates the data instead of using the formula. Each row's counts, rescaled by its length (log₁₀ count ÷ s at o/s = α), are fitted against the row number s as g<sub>s</sub>(α) = g<sub>∞</sub>(α) + (A(α)·ln s + B(α))/s. The same is done for the ridge position, the edge and the growth per row. The slider runs S from 20 through the real data and on along the fitted trend to infinity. At infinity the landscape is r·g<sub>∞</sub>(α); with Count it becomes a needle at the predicted ridge, and with Share a wall along it. Fitted on rows 300–3000, it gives growth 1.26376, ridge 0.1727 and edge 0.3786, within 0.0001 of the formula everywhere. Fitted on the exact rows 40–116 alone, independent of the model, it still gives growth 1.26385 and ridge 0.1726. Those rows are too short to pin down the edge.</p></div>
+  <div><h2>Infinite row</h2><p>Under the same model, give each ×3+1 step a weight y. The numbers per row then grow like λ(y)<sup>s</sup>, where λ is the largest root of <span class="big">3λ³ − (3+y)λ − y = 0</span>. At y = 1, <span class="big">λ = (3+√21)/6 ≈ 1.26376</span>, the factor by which each row outgrows the one before. Divide x, y and log₁₀(count) by the row number S, and the landscape approaches a fixed surface: height = r·f(α)/ln 10, with r = s/S, α = o/s and f(α) = min over y of [ln λ(y) − α ln y]. Its ridge is at <span class="big">o/s = 0.1727</span>, about 4.79 halvings per ×3+1 step. Each row's peak is about √(0.094·s) squares wide, so rescaled it thins to a line. With Height set to Count, the limit is a single needle at the far end of the ridge. With Share of its row's largest, it is a knife-edge wall along the ridge. Both are drawn at S = the slider, so moving the slider up shows them narrowing. Squares beyond <span class="big">o/s ≈ 0.3785</span> are expected to hold less than one number, just short of the hard wall 2<sup>e</sup> &gt; 3<sup>o</sup> at o/s = 0.3869. This follows from the model; it is not proved. The data approach it slowly: at row 1000, (1/s)·ln count is still about 0.004 below f.</p></div>
+</section>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
