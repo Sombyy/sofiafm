@@ -633,7 +633,7 @@ const NPARTS = 9;
 async function load(){
   let got = 0;
   const parts = await Promise.all(Array.from({length: NPARTS}, async (_, i) => {
-    const r = await fetch(`data/p${i}.bin`); if (!r.ok) throw new Error(`data/p${i}.bin: ` + r.status);
+    const r = await fetch(`parts/p${i}.bin`); if (!r.ok) throw new Error(`parts/p${i}.bin: ` + r.status);
     const b = new Uint8Array(await r.arrayBuffer()); got += b.length; $('load').textContent = `Loading counts… ${(got/1e6).toFixed(2)} MB`; return b; }));
   $('load').textContent = 'Unpacking…';
   const raw = new Uint8Array(await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
